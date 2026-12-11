@@ -59,7 +59,12 @@ export function Carousel({ label, resetKey, children }: CarouselProps) {
 
   const showArrows = canPrev || canNext;
   const arrowClass =
-    "absolute top-1/2 z-10 hidden h-9 w-9 sm:flex -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-lg text-gray-700 shadow-sm transition-colors hover:bg-gray-50 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-white";
+    "absolute top-1/2 z-10 hidden h-11 w-11 sm:flex -translate-y-1/2 items-center justify-center rounded-full border-2 border-gray-700 bg-white text-gray-900 shadow-md transition-colors hover:bg-gray-200 disabled:cursor-default disabled:border-gray-400 disabled:text-gray-400 disabled:shadow-none disabled:hover:bg-white";
+  const chevron = (d: string) => (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
 
   return (
     <div className="relative" role="region" aria-roledescription="カルーセル" aria-label={label}>
@@ -79,7 +84,7 @@ export function Carousel({ label, resetKey, children }: CarouselProps) {
             disabled={!canPrev}
             className={`${arrowClass} left-1 sm:-left-4`}
           >
-            ‹
+            {chevron("M15 5l-7 7 7 7")}
           </button>
           <button
             type="button"
@@ -88,7 +93,7 @@ export function Carousel({ label, resetKey, children }: CarouselProps) {
             disabled={!canNext}
             className={`${arrowClass} right-1 sm:-right-4`}
           >
-            ›
+            {chevron("M9 5l7 7-7 7")}
           </button>
         </>
       )}
