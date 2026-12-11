@@ -18,6 +18,8 @@ function lessonContentProxyUrl(contentUrl: string): string {
 
 interface ProgressUpdateResult {
   enrollment: { status: string };
+  // このレッスンが完了済みかどうか(サーバーが80%到達や完了操作を判定した結果)
+  lesson?: { id: string; isCompleted: boolean };
 }
 
 export default function LessonViewerPage() {
@@ -74,6 +76,24 @@ export default function LessonViewerPage() {
   const isNextChapterLocked = nextEntry?.chapter.isLocked ?? false;
   const lessonProgress = progress?.lessons.find((l) => l.lessonId === lessonId) ?? null;
 
+  // 「このページを開いた時点でこのレッスンが完了済みだったか」を最初の1回だけ記録する。
+  // 修了画面("コースを修了しました")を出すのは、開いた時点で未完了だったレッスンを
+  // 最後まで視聴し終えたときだけにするための判定材料。
+  // 視聴中に80%を超えてサーバー側が完了済みになっても、この記録は変わらない
+  // (そうしないと、80%を超えたあとに最後まで見ても修了画面が出なくなる)。
+  // 進捗の取得に失敗してまだ記録できていない間(null)は、完了済みとして扱い、修了画面へは移動しない。
+  const completedOnOpenRef = useRef<{ lessonId: string; completed: boolean } | null>(null);
+  const hasMarkedCompletedRef = useRef(false);
+  useEffect(() => {
+    if (!progress) return;
+    if (completedOnOpenRef.current?.lessonId === lessonId) return;
+    completedOnOpenRef.current = {
+      lessonId,
+      completed: progress.lessons.find((l) => l.lessonId === lessonId)?.isCompleted ?? false,
+    };
+    hasMarkedCompletedRef.current = false;
+  }, [progress, lessonId]);
+
   const saveProgress = useCallback(
     async (input: { progressPercent?: number; lastPositionSeconds?: number; completed?: boolean; studyTimeDeltaSeconds?: number }) => {
       try {
@@ -110,16 +130,26 @@ export default function LessonViewerPage() {
     }
   }
 
-  async function handleVideoProgress(percent: number, positionSeconds: number) {
-    const res = await saveProgress({ progressPercent: percent, lastPositionSeconds: positionSeconds });
-    if (res?.enrollment.status === "completed") {
-      router.push(`/courses/${courseId}/complete`);
+  // 視聴中の進捗保存。ここでは修了画面へ移動しない
+  // (80%に達した時点でコースが修了扱いになっても、視聴を続けられるようにするため)。
+  // 80%に達してサーバー側でレッスンが完了済みになったら、「✓ 完了済み」の表示だけ更新する。
+  async function handleVideoProgress(percent: number) {
+    const res = await saveProgress({ progressPercent: percent });
+    if (res?.lesson?.isCompleted && !lessonProgress?.isCompleted && !hasMarkedCompletedRef.current) {
+      hasMarkedCompletedRef.current = true;
+      const refreshed = await authFetch<CourseProgress>(`/v1/courses/${courseId}/progress`).catch(() => null);
+      if (refreshed) setProgress(refreshed);
     }
   }
 
+  // 動画(またはSCORM教材)を最後まで視聴し終えたとき。
+  // 修了画面へ移動するのは、「開いた時点で未完了だったレッスン」で、かつコースが修了になった場合だけ。
+  // 開いた時点で完了済みだったレッスンでは、どんな場合も修了画面へは移動しない。
   async function handleVideoEnded() {
     const res = await saveProgress({ progressPercent: 100, completed: true });
-    if (res?.enrollment.status === "completed") {
+    const completedOnOpen = completedOnOpenRef.current;
+    const wasCompletedOnOpen = completedOnOpen === null || completedOnOpen.lessonId !== lessonId || completedOnOpen.completed;
+    if (!wasCompletedOnOpen && res?.enrollment.status === "completed") {
       router.push(`/courses/${courseId}/complete`);
       return;
     }
@@ -200,7 +230,7 @@ export default function LessonViewerPage() {
 
         <section className="mb-6 rounded-xl bg-white p-2 shadow-sm sm:p-6">
           {lesson.contentType === "video" && (
-            <VideoLesson lesson={lesson} initialPositionSeconds={lessonProgress?.lastPositionSeconds ?? null} onProgress={handleVideoProgress} onEnded={handleVideoEnded} />
+            <VideoLesson lesson={lesson} onProgress={handleVideoProgress} onEnded={handleVideoEnded} />
           )}
           {lesson.contentType === "pdf" && <PdfLesson lesson={lesson} />}
           {lesson.contentType === "text" && <TextLesson lesson={lesson} onReachBottom={handleMarkComplete} alreadyCompleted={lessonProgress?.isCompleted ?? false} />}
@@ -269,29 +299,21 @@ export default function LessonViewerPage() {
   );
 }
 
+// 再生位置の保存・復元は行わない(動画は毎回、最初から再生する)。
+// 保存した位置への移動(currentTime指定)がiPhoneのSafariで正しく動かず、
+// 再生バーと実際の再生位置がずれる原因になっていたため、全端末で同じ動作に揃えた。
+// 進捗率は、完了(80%以上)の判定に使うため、引き続き一定間隔で送信する。
 function VideoLesson({
   lesson,
-  initialPositionSeconds,
   onProgress,
   onEnded,
 }: {
   lesson: LessonSummary;
-  initialPositionSeconds: number | null;
-  onProgress: (percent: number, positionSeconds: number) => void;
+  onProgress: (percent: number) => void;
   onEnded: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaveRef = useRef(0);
-  const hasSetInitialPositionRef = useRef(false);
-
-  function handleLoadedMetadata() {
-    if (hasSetInitialPositionRef.current) return;
-    hasSetInitialPositionRef.current = true;
-    const video = videoRef.current;
-    if (video && initialPositionSeconds && initialPositionSeconds < video.duration) {
-      video.currentTime = initialPositionSeconds;
-    }
-  }
 
   function saveIfDue(force: boolean) {
     const video = videoRef.current;
@@ -300,7 +322,7 @@ function VideoLesson({
     if (!force && now - lastSaveRef.current < VIDEO_SAVE_INTERVAL_MS) return;
     lastSaveRef.current = now;
     const percent = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
-    onProgress(percent, Math.floor(video.currentTime));
+    onProgress(percent);
   }
 
   if (!lesson.contentUrl) {
@@ -313,7 +335,6 @@ function VideoLesson({
       src={lesson.contentUrl}
       controls
       className="w-full max-w-full rounded-lg bg-black"
-      onLoadedMetadata={handleLoadedMetadata}
       onTimeUpdate={() => saveIfDue(false)}
       onPause={() => saveIfDue(true)}
       onEnded={onEnded}

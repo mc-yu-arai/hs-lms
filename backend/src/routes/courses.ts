@@ -419,7 +419,7 @@ coursesRouter.put(
     const wasCompleted = enrollment.status === "completed";
 
     const input = lessonProgressSchema.parse(req.body);
-    await upsertLessonProgress(enrollment.id, lesson.id, lesson.content_type, input);
+    const lessonProgress = await upsertLessonProgress(enrollment.id, lesson.id, lesson.content_type, input);
 
     const totalLessonCount = chapters.reduce((sum, c) => sum + c.lessons.length, 0);
     const quizRequirementMet = await computeQuizRequirementsMet(course, chapters, enrollment.id);
@@ -442,6 +442,8 @@ coursesRouter.put(
         totalStudyTime: updatedEnrollment.total_study_time,
         completedAt: updatedEnrollment.completed_at,
       },
+      // このレッスンが完了済みかどうか。画面側が「✓ 完了済み」表示の更新に使う
+      lesson: { id: lesson.id, isCompleted: lessonProgress.is_completed },
     });
   }),
 );

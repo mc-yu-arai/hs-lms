@@ -23,7 +23,13 @@ jest.mock("../src/lib/supabase", () => {
   };
 });
 
+jest.mock("../src/services/notificationService", () => ({
+  ...jest.requireActual("../src/services/notificationService"),
+  notifyCourseCompleted: jest.fn(async () => undefined),
+}));
+
 import { createApp } from "../src/app";
+import { notifyCourseCompleted } from "../src/services/notificationService";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const supabaseModule = require("../src/lib/supabase");
 const fakeDb = supabaseModule.__fakeDb as ReturnType<typeof import("./helpers/fakeSupabase").createFakeDb>;
@@ -320,5 +326,103 @@ describe("PUT /v1/courses/:id/lessons/:lessonId/progress", () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("not_enrolled");
+  });
+});
+
+describe("PUT /v1/courses/:id/lessons/:lessonId/progress — 完了済みレッスンの見直し", () => {
+  function setupVideoCourse() {
+    const learner = makeUser({});
+    const course = makeCourseRow({});
+    const chapter = { id: "chapter-1", course_id: course.id, title: "第1章", display_order: 0 };
+    fakeDb.store.get("chapters")!.push(chapter);
+    fakeDb.store.get("lessons")!.push({
+      id: "lesson-1",
+      chapter_id: chapter.id,
+      title: "動画レッスン",
+      content_type: "video",
+      content_url: "https://example.com/v.mp4",
+      content_body: null,
+      duration_seconds: 100,
+      display_order: 0,
+    });
+    fakeDb.store.get("enrollments")!.push({
+      id: "enr-1",
+      user_id: learner.id,
+      course_id: course.id,
+      status: "in_progress",
+      progress_rate: 0,
+      total_study_time: 0,
+      started_at: new Date().toISOString(),
+      completed_at: null,
+      due_date: null,
+    });
+    return { learner, course };
+  }
+
+  function putProgress(learner: { id: string }, courseId: string, body: Record<string, unknown>) {
+    return request(createApp())
+      .put(`/v1/courses/${courseId}/lessons/lesson-1/progress`)
+      .set(authHeader(learner))
+      .send(body);
+  }
+
+  beforeEach(() => {
+    (notifyCourseCompleted as jest.Mock).mockClear();
+  });
+
+  it("reports whether the lesson is completed in the response", async () => {
+    const { learner, course } = setupVideoCourse();
+
+    const before = await putProgress(learner, course.id, { progressPercent: 50 });
+    expect(before.body.lesson).toEqual({ id: "lesson-1", isCompleted: false });
+
+    const after = await putProgress(learner, course.id, { progressPercent: 80 });
+    expect(after.body.lesson).toEqual({ id: "lesson-1", isCompleted: true });
+  });
+
+  it("keeps the lesson completed and the enrollment completed when a finished lesson is watched again from the start", async () => {
+    const { learner, course } = setupVideoCourse();
+
+    await putProgress(learner, course.id, { progressPercent: 100, completed: true });
+    const completedAt = fakeDb.store.get("lesson_progress")![0].completed_at;
+    expect(completedAt).toBeTruthy();
+
+    const again = await putProgress(learner, course.id, { progressPercent: 5 });
+
+    expect(again.status).toBe(200);
+    expect(again.body.lesson.isCompleted).toBe(true);
+    expect(again.body.enrollment.status).toBe("completed");
+    const row = fakeDb.store.get("lesson_progress")![0];
+    expect(row.is_completed).toBe(true);
+    expect(row.progress_percent).toBe(100);
+    expect(row.completed_at).toBe(completedAt);
+  });
+
+  it("sends the course-completed notification only once even if the lesson is watched again", async () => {
+    const { learner, course } = setupVideoCourse();
+
+    await putProgress(learner, course.id, { progressPercent: 85 });
+    await putProgress(learner, course.id, { progressPercent: 10 });
+    await putProgress(learner, course.id, { progressPercent: 90 });
+
+    expect(notifyCourseCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not lower the saved progress percent with a smaller value", async () => {
+    const { learner, course } = setupVideoCourse();
+
+    await putProgress(learner, course.id, { progressPercent: 60 });
+    await putProgress(learner, course.id, { progressPercent: 30 });
+
+    expect(fakeDb.store.get("lesson_progress")![0].progress_percent).toBe(60);
+  });
+
+  it("works without lastPositionSeconds and keeps any previously stored position", async () => {
+    const { learner, course } = setupVideoCourse();
+
+    await putProgress(learner, course.id, { progressPercent: 40, lastPositionSeconds: 40 });
+    await putProgress(learner, course.id, { progressPercent: 45 });
+
+    expect(fakeDb.store.get("lesson_progress")![0].last_position_seconds).toBe(40);
   });
 });

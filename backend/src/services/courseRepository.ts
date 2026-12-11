@@ -353,14 +353,35 @@ export interface LessonProgressInput {
   studyTimeDeltaSeconds?: number;
 }
 
+// 進捗は「戻らない」ものとして扱う。完了済みのレッスンを見直しても完了フラグは下げず、
+// 進捗率も前回より小さい値で上書きしない(完了の取り消し・修了通知メールの重複を防ぐ)。
+// 再生位置(lastPositionSeconds)は画面側で使わなくなったため、送られてきた場合のみ保存し、
+// 送られない場合は既存の値を保持する(DBの列は互換のため残している)。
 export async function upsertLessonProgress(
   enrollmentId: string,
   lessonId: string,
   contentType: ContentType,
   input: LessonProgressInput,
 ): Promise<LessonProgress> {
-  const progressPercent = input.progressPercent ?? 0;
-  const isCompleted = input.completed === true || (contentType === "video" && progressPercent >= 80);
+  const { data: existing, error: fetchError } = await supabaseAdmin
+    .from("lesson_progress")
+    .select("*")
+    .eq("enrollment_id", enrollmentId)
+    .eq("lesson_id", lessonId)
+    .maybeSingle();
+  if (fetchError) throw fetchError;
+  const previous = existing as LessonProgress | null;
+
+  const incomingPercent = input.progressPercent ?? 0;
+  const progressPercent = Math.max(previous?.progress_percent ?? 0, incomingPercent);
+  const reachedNow = input.completed === true || (contentType === "video" && incomingPercent >= 80);
+  const wasCompleted = previous?.is_completed === true;
+  const isCompleted = wasCompleted || reachedNow;
+  const completedAt = wasCompleted
+    ? (previous?.completed_at ?? new Date().toISOString())
+    : isCompleted
+      ? new Date().toISOString()
+      : null;
 
   const { data, error } = await supabaseAdmin
     .from("lesson_progress")
@@ -369,9 +390,9 @@ export async function upsertLessonProgress(
         enrollment_id: enrollmentId,
         lesson_id: lessonId,
         progress_percent: progressPercent,
-        last_position_seconds: input.lastPositionSeconds ?? null,
+        last_position_seconds: input.lastPositionSeconds ?? previous?.last_position_seconds ?? null,
         is_completed: isCompleted,
-        completed_at: isCompleted ? new Date().toISOString() : null,
+        completed_at: completedAt,
       },
       { onConflict: "enrollment_id,lesson_id" },
     )
