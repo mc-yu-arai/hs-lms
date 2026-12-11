@@ -142,8 +142,10 @@ export default function AdminReportsPage() {
                       <tbody>
                         {userRows.map((row) => (
                           <tr key={row.userId} className="border-b border-gray-100 last:border-0">
-                            <td className="px-4 py-3 text-gray-900">
-                              {row.lastName} {row.firstName}
+                            <td className="px-4 py-3">
+                              <a href={`/admin/reports/users/${row.userId}`} className="text-blue-600 hover:underline">
+                                {row.lastName} {row.firstName}
+                              </a>
                             </td>
                             <td className="px-4 py-3 text-gray-600">{row.department ?? "-"}</td>
                             <td className="px-4 py-3 text-gray-600">{row.courseCount}</td>
@@ -206,7 +208,11 @@ export default function AdminReportsPage() {
                       <tbody>
                         {courseRows.map((row) => (
                           <tr key={row.courseId} className="border-b border-gray-100 last:border-0">
-                            <td className="px-4 py-3 text-gray-900">{row.title}</td>
+                            <td className="px-4 py-3">
+                              <a href={`/admin/reports/courses/${row.courseId}`} className="text-blue-600 hover:underline">
+                                {row.title}
+                              </a>
+                            </td>
                             <td className="px-4 py-3 text-gray-600">{row.enrolledCount}</td>
                             <td className="px-4 py-3 text-gray-600">{row.completedCount}</td>
                             <td className="px-4 py-3 text-gray-600">{row.completionRate}%</td>

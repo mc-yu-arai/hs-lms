@@ -277,3 +277,65 @@ export interface GroupProgressReport {
   memberCount: number;
   averageCompletionRate: number;
 }
+
+// 管理者向けの進捗詳細レポート(研修生別の詳細 / コース別の受講者一覧)
+export type ProgressDisplayStatus = "not_started" | "in_progress" | "completed" | "overdue";
+
+export interface LessonProgressDetail {
+  lessonId: string;
+  chapterTitle: string;
+  title: string;
+  contentType: string;
+  isCompleted: boolean;
+  progressPercent: number;
+}
+
+export interface QuizProgressDetail {
+  quizId: string;
+  title: string;
+  quizType: "chapter" | "course";
+  chapterTitle: string | null;
+  result: "passed" | "failed" | "not_attempted";
+  bestScore: number | null;
+  attemptCount: number;
+}
+
+export interface UserCourseProgressDetail {
+  enrollmentId: string;
+  courseId: string;
+  title: string;
+  status: string;
+  displayStatus: ProgressDisplayStatus;
+  progressRate: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  dueDate: string | null;
+  lessons: LessonProgressDetail[];
+  quizzes: QuizProgressDetail[];
+}
+
+export interface UserProgressDetailReport {
+  user: { userId: string; lastName: string; firstName: string; department: string | null };
+  summary: { courseCount: number; completedCount: number; averageProgressRate: number };
+  courses: UserCourseProgressDetail[];
+}
+
+export interface CourseLearnerRow {
+  userId: string;
+  lastName: string;
+  firstName: string;
+  department: string | null;
+  enrollmentId: string;
+  status: string;
+  displayStatus: ProgressDisplayStatus;
+  progressRate: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  dueDate: string | null;
+}
+
+export interface CourseLearnersReport {
+  course: { courseId: string; title: string };
+  summary: { enrolledCount: number; completedCount: number; averageProgressRate: number };
+  learners: CourseLearnerRow[];
+}
