@@ -7,11 +7,13 @@ interface SearchBoxProps {
   // 全件数と表示中の件数。キーワード入力中だけ「表示中/全件」を出す
   total?: number;
   shown?: number;
+  // 件数の表示を強制する(キーワード以外の絞り込み条件と併用するとき用)。未指定なら、キーワード入力中だけ表示
+  forceShowCount?: boolean;
   className?: string;
 }
 
-export function SearchBox({ value, onChange, placeholder, total, shown, className = "" }: SearchBoxProps) {
-  const showCount = value.trim().length > 0 && total !== undefined && shown !== undefined;
+export function SearchBox({ value, onChange, placeholder, total, shown, forceShowCount, className = "" }: SearchBoxProps) {
+  const showCount = (forceShowCount ?? value.trim().length > 0) && total !== undefined && shown !== undefined;
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <input

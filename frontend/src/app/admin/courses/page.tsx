@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
-import type { Course } from "@/lib/types";
+import type { Category, Course } from "@/lib/types";
 import { filterByKeyword } from "@/lib/search";
 import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../AdminHeader";
@@ -21,6 +21,9 @@ export default function AdminCoursesPage() {
 
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  // "all" = すべて / "none" = 未分類 / それ以外 = カテゴリID
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -33,6 +36,9 @@ export default function AdminCoursesPage() {
   useEffect(() => {
     if (!isAuthorized) return;
     load();
+    authFetch<{ categories: Category[] }>("/v1/categories")
+      .then((res) => setCategories(res.categories))
+      .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthorized]);
 
@@ -69,8 +75,14 @@ export default function AdminCoursesPage() {
     );
   }
 
-  const visibleCourses = filterByKeyword(courses ?? [], keyword, (c) => [
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+  const categoryNameOf = (course: Course): string | null => (course.categoryId ? (categoryNameById.get(course.categoryId) ?? null) : null);
+  const byCategory = (courses ?? []).filter((c) =>
+    categoryFilter === "all" ? true : categoryFilter === "none" ? !c.categoryId : c.categoryId === categoryFilter,
+  );
+  const visibleCourses = filterByKeyword(byCategory, keyword, (c) => [
     c.title,
+    categoryNameOf(c),
     LEVEL_LABEL[c.level],
     c.isPublished ? "公開中" : "非公開",
     c.isLimited ? "限定" : null,
@@ -101,14 +113,32 @@ export default function AdminCoursesPage() {
         {courses !== null && courses.length === 0 && <p className="text-sm text-gray-500">コースがまだありません。</p>}
 
         {courses !== null && courses.length > 0 && (
-          <SearchBox
-            value={keyword}
-            onChange={setKeyword}
-            placeholder="タイトル・レベル・状態で検索"
-            total={courses.length}
-            shown={visibleCourses.length}
-            className="mb-4"
-          />
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <SearchBox
+              value={keyword}
+              onChange={setKeyword}
+              placeholder="タイトル・カテゴリ・レベル・状態で検索"
+              total={courses.length}
+              shown={visibleCourses.length}
+              forceShowCount={keyword.trim() !== "" || categoryFilter !== "all"}
+            />
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              カテゴリ
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
+              >
+                <option value="all">すべて</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+                <option value="none">未分類</option>
+              </select>
+            </label>
+          </div>
         )}
 
         {courses !== null && courses.length > 0 && visibleCourses.length === 0 && (
@@ -121,6 +151,7 @@ export default function AdminCoursesPage() {
               <thead>
                 <tr className="border-b border-gray-200 text-xs text-gray-400">
                   <th className="px-4 py-3 font-medium">タイトル</th>
+                  <th className="px-4 py-3 font-medium">カテゴリ</th>
                   <th className="px-4 py-3 font-medium">レベル</th>
                   <th className="px-4 py-3 font-medium">状態</th>
                   <th className="px-4 py-3 font-medium">操作</th>
@@ -133,6 +164,7 @@ export default function AdminCoursesPage() {
                       <p className="font-medium text-gray-900">{course.title}</p>
                       {course.isMandatory && <span className="text-xs text-red-600">必須</span>}
                     </td>
+                    <td className="px-4 py-3 text-gray-600">{categoryNameOf(course) ?? "(未分類)"}</td>
                     <td className="px-4 py-3 text-gray-600">{LEVEL_LABEL[course.level]}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
