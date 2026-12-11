@@ -22,7 +22,7 @@ export function SearchBox({ value, onChange, placeholder, total, shown, forceSho
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full max-w-xs rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+        className="w-full min-w-[16rem] max-w-xs rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
       />
       {showCount && (
         <span className="whitespace-nowrap text-xs text-gray-500" role="status">

@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
-import type { Course, EnrollmentStatus, EnrollmentSummary, UserRole } from "@/lib/types";
+import type { Category, Course, EnrollmentStatus, EnrollmentSummary, UserRole } from "@/lib/types";
 import { filterByKeyword } from "@/lib/search";
+import { useReservedHeight } from "@/lib/use-reserved-height";
+import { Carousel, CAROUSEL_ITEM_CLASS } from "@/components/Carousel";
 import { SearchBox } from "@/components/SearchBox";
 
 const LEVEL_LABEL: Record<Course["level"], string> = {
@@ -43,6 +45,12 @@ export default function DashboardPage() {
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [enrollmentKeyword, setEnrollmentKeyword] = useState("");
   const [courseKeyword, setCourseKeyword] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  // "all" = すべて / "none" = 未分類 / それ以外 = カテゴリID
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  // 検索中に結果が減ってもページの長さが変わらないよう、カタログの結果領域の高さを保つ
+  const isCatalogFiltered = courseKeyword.trim() !== "" || categoryFilter !== "all";
+  const [setCatalogResultsElement, catalogResultsStyle] = useReservedHeight(isCatalogFiltered);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -64,6 +72,13 @@ export default function DashboardPage() {
       .catch((err) => setCoursesError(err instanceof ApiError ? err.message : "コース一覧の取得に失敗しました"));
   }, [user, authFetch]);
 
+  useEffect(() => {
+    if (!user) return;
+    authFetch<{ categories: Category[] }>("/v1/categories")
+      .then((res) => setCategories(res.categories))
+      .catch(() => undefined);
+  }, [user, authFetch]);
+
   if (isLoading || !user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gray-50">
@@ -73,7 +88,16 @@ export default function DashboardPage() {
   }
 
   const visibleEnrollments = filterByKeyword(enrollments ?? [], enrollmentKeyword, (e) => [e.course.title, STATUS_LABEL[e.status]]);
-  const visibleCourses = filterByKeyword(courses ?? [], courseKeyword, (c) => [c.title, c.description, LEVEL_LABEL[c.level]]);
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+  const byCategory = (courses ?? []).filter((c) =>
+    categoryFilter === "all" ? true : categoryFilter === "none" ? !c.categoryId : c.categoryId === categoryFilter,
+  );
+  const visibleCourses = filterByKeyword(byCategory, courseKeyword, (c) => [
+    c.title,
+    c.description,
+    c.categoryId ? categoryNameById.get(c.categoryId) : null,
+    LEVEL_LABEL[c.level],
+  ]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -139,9 +163,13 @@ export default function DashboardPage() {
             <p className="text-sm text-gray-500">条件に合うコースはありません。</p>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleEnrollments.length > 0 && (
+            <Carousel label="受講中コース" resetKey={enrollmentKeyword}>
             {visibleEnrollments.map((enrollment) => (
-              <div key={enrollment.id} className="relative rounded-xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+              <div
+                key={enrollment.id}
+                className={`relative rounded-xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md ${CAROUSEL_ITEM_CLASS}`}
+              >
                 <a href={`/courses/${enrollment.course.id}`} className="absolute inset-0" aria-label={enrollment.course.title} />
                 <div className="pointer-events-none">
                   <div className="mb-2 flex items-center gap-2">
@@ -175,7 +203,8 @@ export default function DashboardPage() {
                 )}
               </div>
             ))}
-          </div>
+            </Carousel>
+          )}
         </section>
 
         <section>
@@ -194,16 +223,35 @@ export default function DashboardPage() {
           )}
 
           {courses !== null && courses.length > 0 && (
-            <SearchBox
-              value={courseKeyword}
-              onChange={setCourseKeyword}
-              placeholder="コース名・説明・レベルで検索"
-              total={courses.length}
-              shown={visibleCourses.length}
-              className="mb-4"
-            />
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <SearchBox
+                value={courseKeyword}
+                onChange={setCourseKeyword}
+                placeholder="コース名・カテゴリ・説明で検索"
+                total={courses.length}
+                shown={visibleCourses.length}
+                forceShowCount={isCatalogFiltered}
+              />
+              <label className="flex items-center gap-2 text-sm text-gray-600">
+                カテゴリ
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm"
+                >
+                  <option value="all">すべて</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="none">未分類</option>
+                </select>
+              </label>
+            </div>
           )}
 
+          <div ref={setCatalogResultsElement} style={catalogResultsStyle}>
           {courses !== null && courses.length > 0 && visibleCourses.length === 0 && (
             <p className="text-sm text-gray-500">条件に合うコースはありません。</p>
           )}
@@ -230,6 +278,7 @@ export default function DashboardPage() {
                 )}
               </a>
             ))}
+          </div>
           </div>
         </section>
       </div>
