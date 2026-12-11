@@ -5,6 +5,8 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { AuthUser, Group, UserRole } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../AdminHeader";
 import { NewUserModal } from "./NewUserModal";
 import { ImportUsersModal } from "./ImportUsersModal";
@@ -21,6 +23,7 @@ export default function AdminUsersPage() {
   const { authFetch } = useAuth();
 
   const [users, setUsers] = useState<AuthUser[] | null>(null);
+  const [keyword, setKeyword] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -87,6 +90,8 @@ export default function AdminUsersPage() {
     );
   }
 
+  const visibleUsers = users ? filterByKeyword(users, keyword, (u) => [u.lastName, u.firstName, u.email, u.department, ROLE_LABEL[u.role]]) : [];
+
   return (
     <main className="min-h-screen bg-gray-50">
       <AdminHeader />
@@ -118,6 +123,21 @@ export default function AdminUsersPage() {
         {users === null && !error && <p className="text-sm text-gray-500">読み込み中...</p>}
 
         {users !== null && (
+          <SearchBox
+            value={keyword}
+            onChange={setKeyword}
+            placeholder="氏名・メール・部署で検索"
+            total={users.length}
+            shown={visibleUsers.length}
+            className="mb-4"
+          />
+        )}
+
+        {users !== null && keyword.trim() !== "" && visibleUsers.length === 0 && (
+          <p className="mb-4 rounded-xl bg-white p-6 text-sm text-gray-500 shadow-sm">条件に合うユーザーはいません。</p>
+        )}
+
+        {users !== null && (
           <div className="overflow-hidden rounded-xl bg-white shadow-sm">
             <table className="w-full text-left text-sm">
               <thead>
@@ -132,7 +152,7 @@ export default function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {visibleUsers.map((u) => {
                   const isSelf = u.id === user.id;
                   return (
                     <tr key={u.id} className="border-b border-gray-100 last:border-0 align-top">

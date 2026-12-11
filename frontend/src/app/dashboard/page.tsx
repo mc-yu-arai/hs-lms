@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { Course, EnrollmentStatus, EnrollmentSummary, UserRole } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 
 const LEVEL_LABEL: Record<Course["level"], string> = {
   beginner: "初級",
@@ -39,6 +41,8 @@ export default function DashboardPage() {
   const [enrollmentsError, setEnrollmentsError] = useState<string | null>(null);
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [coursesError, setCoursesError] = useState<string | null>(null);
+  const [enrollmentKeyword, setEnrollmentKeyword] = useState("");
+  const [courseKeyword, setCourseKeyword] = useState("");
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -67,6 +71,9 @@ export default function DashboardPage() {
       </main>
     );
   }
+
+  const visibleEnrollments = filterByKeyword(enrollments ?? [], enrollmentKeyword, (e) => [e.course.title, STATUS_LABEL[e.status]]);
+  const visibleCourses = filterByKeyword(courses ?? [], courseKeyword, (c) => [c.title, c.description, LEVEL_LABEL[c.level]]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -117,8 +124,23 @@ export default function DashboardPage() {
             <p className="text-sm text-gray-500">受講中のコースはまだありません。下のコースカタログから受講を開始しましょう。</p>
           )}
 
+          {enrollments !== null && enrollments.length > 0 && (
+            <SearchBox
+              value={enrollmentKeyword}
+              onChange={setEnrollmentKeyword}
+              placeholder="コース名・状態で検索"
+              total={enrollments.length}
+              shown={visibleEnrollments.length}
+              className="mb-4"
+            />
+          )}
+
+          {enrollments !== null && enrollments.length > 0 && visibleEnrollments.length === 0 && (
+            <p className="text-sm text-gray-500">条件に合うコースはありません。</p>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {enrollments?.map((enrollment) => (
+            {visibleEnrollments.map((enrollment) => (
               <div key={enrollment.id} className="relative rounded-xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
                 <a href={`/courses/${enrollment.course.id}`} className="absolute inset-0" aria-label={enrollment.course.title} />
                 <div className="pointer-events-none">
@@ -171,8 +193,23 @@ export default function DashboardPage() {
             <p className="text-sm text-gray-500">公開中のコースはまだありません。</p>
           )}
 
+          {courses !== null && courses.length > 0 && (
+            <SearchBox
+              value={courseKeyword}
+              onChange={setCourseKeyword}
+              placeholder="コース名・説明・レベルで検索"
+              total={courses.length}
+              shown={visibleCourses.length}
+              className="mb-4"
+            />
+          )}
+
+          {courses !== null && courses.length > 0 && visibleCourses.length === 0 && (
+            <p className="text-sm text-gray-500">条件に合うコースはありません。</p>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses?.map((course) => (
+            {visibleCourses.map((course) => (
               <a
                 key={course.id}
                 href={`/courses/${course.id}`}

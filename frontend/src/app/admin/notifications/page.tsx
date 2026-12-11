@@ -5,6 +5,8 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { NotificationLog, NotificationSettings, NotificationType, SendRemindersResult } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../AdminHeader";
 
 const TYPE_LABEL: Record<NotificationType, string> = {
@@ -23,6 +25,7 @@ export default function AdminNotificationsPage() {
   const [isEnabled, setIsEnabled] = useState(true);
 
   const [logs, setLogs] = useState<NotificationLog[] | null>(null);
+  const [logKeyword, setLogKeyword] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -96,6 +99,13 @@ export default function AdminNotificationsPage() {
       </main>
     );
   }
+
+  const visibleLogs = filterByKeyword(logs ?? [], logKeyword, (log) => [
+    log.learnerName,
+    log.courseTitle,
+    TYPE_LABEL[log.notificationType],
+    log.isSuccess ? "成功" : "失敗",
+  ]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -193,6 +203,19 @@ export default function AdminNotificationsPage() {
           {logs === null && !loadError && <p className="text-sm text-gray-500">読み込み中...</p>}
           {logs !== null && logs.length === 0 && <p className="text-sm text-gray-500">送信履歴はまだありません。</p>}
           {logs !== null && logs.length > 0 && (
+            <SearchBox
+              value={logKeyword}
+              onChange={setLogKeyword}
+              placeholder="受講者・コース・種別・結果で検索"
+              total={logs.length}
+              shown={visibleLogs.length}
+              className="mb-4"
+            />
+          )}
+          {logs !== null && logs.length > 0 && visibleLogs.length === 0 && (
+            <p className="text-sm text-gray-500">条件に合う送信履歴はありません。</p>
+          )}
+          {logs !== null && logs.length > 0 && (
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-gray-200 text-xs text-gray-400">
@@ -204,7 +227,7 @@ export default function AdminNotificationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {logs.map((log) => (
+                {visibleLogs.map((log) => (
                   <tr key={log.id} className="border-b border-gray-100 last:border-0">
                     <td className="py-2 text-gray-700">{new Date(log.sentAt).toLocaleString("ja-JP")}</td>
                     <td className="py-2 text-gray-700">{log.learnerName}</td>

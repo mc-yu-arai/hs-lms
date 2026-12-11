@@ -6,6 +6,7 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { AuthUser, Course, GroupDetail, GroupProgressReport } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
 import { AdminHeader } from "../../AdminHeader";
 
 const LEVEL_LABEL: Record<Course["level"], string> = {
@@ -26,6 +27,8 @@ export default function AdminGroupDetailPage() {
   const [report, setReport] = useState<GroupProgressReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [userKeyword, setUserKeyword] = useState("");
+  const [courseKeyword, setCourseKeyword] = useState("");
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -162,6 +165,9 @@ export default function AdminGroupDetailPage() {
   const assignedCourseIds = new Set((detail?.courses ?? []).map((c) => c.course.id));
   const availableUsers = (allUsers ?? []).filter((u) => !memberUserIds.has(u.id));
   const availableCourses = (allCourses ?? []).filter((c) => !assignedCourseIds.has(c.id));
+  // 選択肢が多くなったときのため、キーワードで候補を絞り込めるようにする
+  const candidateUsers = filterByKeyword(availableUsers, userKeyword, (u) => [u.lastName, u.firstName, u.email, u.department]);
+  const candidateCourses = filterByKeyword(availableCourses, courseKeyword, (c) => [c.title]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -222,16 +228,29 @@ export default function AdminGroupDetailPage() {
             <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
               <section className="rounded-xl bg-white p-6 shadow-sm">
                 <h3 className="mb-4 text-base font-semibold text-gray-900">メンバー（{detail.members.length}名）</h3>
+                <input
+                  type="search"
+                  value={userKeyword}
+                  onChange={(e) => setUserKeyword(e.target.value)}
+                  placeholder="氏名・メール・部署で候補を絞り込み"
+                  aria-label="追加するユーザーを絞り込み"
+                  disabled={availableUsers.length === 0}
+                  className="mb-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+                />
                 <select
                   value=""
                   onChange={(e) => handleAddMember(e.target.value)}
-                  disabled={isBusy || availableUsers.length === 0}
+                  disabled={isBusy || candidateUsers.length === 0}
                   className="mb-4 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
                 >
                   <option value="">
-                    {availableUsers.length === 0 ? "追加できるユーザーがいません" : "ユーザーを選択すると追加されます..."}
+                    {availableUsers.length === 0
+                      ? "追加できるユーザーがいません"
+                      : candidateUsers.length === 0
+                        ? "条件に合うユーザーがいません"
+                        : "ユーザーを選択すると追加されます..."}
                   </option>
-                  {availableUsers.map((u) => (
+                  {candidateUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.lastName} {u.firstName}（{u.email}）
                     </option>
@@ -265,16 +284,29 @@ export default function AdminGroupDetailPage() {
                 <p className="mb-4 text-xs text-gray-500">
                   コースを割り当てると、現在のメンバー全員に受講登録が自動作成されます。以後メンバーを追加すると、その時点で割り当て済みのコースにも自動で受講登録されます。
                 </p>
+                <input
+                  type="search"
+                  value={courseKeyword}
+                  onChange={(e) => setCourseKeyword(e.target.value)}
+                  placeholder="コース名で候補を絞り込み"
+                  aria-label="割り当てるコースを絞り込み"
+                  disabled={availableCourses.length === 0}
+                  className="mb-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+                />
                 <select
                   value=""
                   onChange={(e) => handleAssignCourse(e.target.value)}
-                  disabled={isBusy || availableCourses.length === 0}
+                  disabled={isBusy || candidateCourses.length === 0}
                   className="mb-4 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
                 >
                   <option value="">
-                    {availableCourses.length === 0 ? "割り当てられるコースがありません" : "コースを選択すると割り当てられます..."}
+                    {availableCourses.length === 0
+                      ? "割り当てられるコースがありません"
+                      : candidateCourses.length === 0
+                        ? "条件に合うコースがありません"
+                        : "コースを選択すると割り当てられます..."}
                   </option>
-                  {availableCourses.map((c) => (
+                  {candidateCourses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}
                     </option>

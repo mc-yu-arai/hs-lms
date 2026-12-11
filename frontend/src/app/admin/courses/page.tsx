@@ -5,6 +5,8 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { Course } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../AdminHeader";
 
 const LEVEL_LABEL: Record<Course["level"], string> = {
@@ -18,6 +20,7 @@ export default function AdminCoursesPage() {
   const { authFetch } = useAuth();
 
   const [courses, setCourses] = useState<Course[] | null>(null);
+  const [keyword, setKeyword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -66,6 +69,14 @@ export default function AdminCoursesPage() {
     );
   }
 
+  const visibleCourses = filterByKeyword(courses ?? [], keyword, (c) => [
+    c.title,
+    LEVEL_LABEL[c.level],
+    c.isPublished ? "公開中" : "非公開",
+    c.isLimited ? "限定" : null,
+    c.isMandatory ? "必須" : null,
+  ]);
+
   return (
     <main className="min-h-screen bg-gray-50">
       <AdminHeader />
@@ -90,6 +101,21 @@ export default function AdminCoursesPage() {
         {courses !== null && courses.length === 0 && <p className="text-sm text-gray-500">コースがまだありません。</p>}
 
         {courses !== null && courses.length > 0 && (
+          <SearchBox
+            value={keyword}
+            onChange={setKeyword}
+            placeholder="タイトル・レベル・状態で検索"
+            total={courses.length}
+            shown={visibleCourses.length}
+            className="mb-4"
+          />
+        )}
+
+        {courses !== null && courses.length > 0 && visibleCourses.length === 0 && (
+          <p className="mb-4 rounded-xl bg-white p-6 text-sm text-gray-500 shadow-sm">条件に合うコースはありません。</p>
+        )}
+
+        {courses !== null && courses.length > 0 && (
           <div className="overflow-hidden rounded-xl bg-white shadow-sm">
             <table className="w-full text-left text-sm">
               <thead>
@@ -101,7 +127,7 @@ export default function AdminCoursesPage() {
                 </tr>
               </thead>
               <tbody>
-                {courses.map((course) => (
+                {visibleCourses.map((course) => (
                   <tr key={course.id} className="border-b border-gray-100 last:border-0">
                     <td className="px-4 py-3">
                       <p className="font-medium text-gray-900">{course.title}</p>

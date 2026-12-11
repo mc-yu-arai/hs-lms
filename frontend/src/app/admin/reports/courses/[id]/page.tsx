@@ -6,6 +6,8 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { CourseLearnersReport, Group, ProgressDisplayStatus } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../../../AdminHeader";
 import { ProgressBar, STATUS_LABEL, StatusBadge, formatDate } from "../../progress-ui";
 
@@ -20,6 +22,7 @@ export default function AdminCourseLearnersPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupId, setGroupId] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [keyword, setKeyword] = useState("");
   // 取得済みの結果と、その取得に使った絞り込み条件(グループ)を一緒に持つ。
   // 条件を変えた直後は、条件が食い違うので「読み込み中」と判定できる
   const [loaded, setLoaded] = useState<{ groupId: string; report: CourseLearnersReport } | null>(null);
@@ -48,10 +51,11 @@ export default function AdminCourseLearnersPage() {
   const report = loaded?.report ?? null;
   const isRefreshing = loaded !== null && loaded.groupId !== groupId && !error;
 
-  const visibleLearners = useMemo(
-    () => (report ? report.learners.filter((l) => statusFilter === "all" || l.displayStatus === statusFilter) : []),
-    [report, statusFilter],
-  );
+  const visibleLearners = useMemo(() => {
+    if (!report) return [];
+    const byStatus = report.learners.filter((l) => statusFilter === "all" || l.displayStatus === statusFilter);
+    return filterByKeyword(byStatus, keyword, (l) => [l.lastName, l.firstName, l.department]);
+  }, [report, statusFilter, keyword]);
 
   async function handleDownloadCsv() {
     setDownloadError(null);
@@ -122,6 +126,13 @@ export default function AdminCourseLearnersPage() {
             </div>
 
             <div className="mb-4 flex flex-wrap items-center gap-3">
+              <SearchBox
+                value={keyword}
+                onChange={setKeyword}
+                placeholder="氏名・部署で検索"
+                total={report.learners.length}
+                shown={visibleLearners.length}
+              />
               <label className="flex items-center gap-2 text-sm text-gray-600">
                 状態
                 <select

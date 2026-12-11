@@ -5,6 +5,8 @@ import { useRequireAdmin } from "@/lib/use-require-admin";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import type { CourseReportRow, UserProgressReportRow } from "@/lib/types";
+import { filterByKeyword } from "@/lib/search";
+import { SearchBox } from "@/components/SearchBox";
 import { AdminHeader } from "../AdminHeader";
 
 type Tab = "users" | "courses";
@@ -19,6 +21,8 @@ export default function AdminReportsPage() {
   const { authFetch, authFetchBlob } = useAuth();
 
   const [tab, setTab] = useState<Tab>("users");
+  const [userKeyword, setUserKeyword] = useState("");
+  const [courseKeyword, setCourseKeyword] = useState("");
   const [userRows, setUserRows] = useState<UserProgressReportRow[] | null>(null);
   const [courseRows, setCourseRows] = useState<CourseReportRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +67,9 @@ export default function AdminReportsPage() {
       </main>
     );
   }
+
+  const visibleUserRows = filterByKeyword(userRows ?? [], userKeyword, (r) => [r.lastName, r.firstName, r.department]);
+  const visibleCourseRows = filterByKeyword(courseRows ?? [], courseKeyword, (r) => [r.title]);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -118,7 +125,14 @@ export default function AdminReportsPage() {
                     </div>
                   </div>
 
-                  <div className="mb-4 flex justify-end">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <SearchBox
+                      value={userKeyword}
+                      onChange={setUserKeyword}
+                      placeholder="氏名・部署で検索"
+                      total={userRows.length}
+                      shown={visibleUserRows.length}
+                    />
                     <button
                       onClick={() => handleDownloadCsv("/v1/reports/users/csv", "users_report.csv")}
                       disabled={isDownloading}
@@ -140,7 +154,14 @@ export default function AdminReportsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {userRows.map((row) => (
+                        {visibleUserRows.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center text-sm text-gray-500">
+                              条件に合う受講者はいません。
+                            </td>
+                          </tr>
+                        )}
+                        {visibleUserRows.map((row) => (
                           <tr key={row.userId} className="border-b border-gray-100 last:border-0">
                             <td className="px-4 py-3">
                               <a href={`/admin/reports/users/${row.userId}`} className="text-blue-600 hover:underline">
@@ -184,7 +205,14 @@ export default function AdminReportsPage() {
                     </div>
                   </div>
 
-                  <div className="mb-4 flex justify-end">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <SearchBox
+                      value={courseKeyword}
+                      onChange={setCourseKeyword}
+                      placeholder="コース名で検索"
+                      total={courseRows.length}
+                      shown={visibleCourseRows.length}
+                    />
                     <button
                       onClick={() => handleDownloadCsv("/v1/reports/courses/csv", "courses_report.csv")}
                       disabled={isDownloading}
@@ -206,7 +234,14 @@ export default function AdminReportsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {courseRows.map((row) => (
+                        {visibleCourseRows.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center text-sm text-gray-500">
+                              条件に合うコースはありません。
+                            </td>
+                          </tr>
+                        )}
+                        {visibleCourseRows.map((row) => (
                           <tr key={row.courseId} className="border-b border-gray-100 last:border-0">
                             <td className="px-4 py-3">
                               <a href={`/admin/reports/courses/${row.courseId}`} className="text-blue-600 hover:underline">
